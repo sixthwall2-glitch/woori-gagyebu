@@ -186,7 +186,8 @@ dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--fg2)}
 <div class="toast" id="toast"></div>
 <dialog id="dlgSet"><h3>방장 설정</h3>
  <div class="small">유사도 채점은 방장 폰에서 Claude API로 합니다. 키는 이 폰에만 저장되고 다른 사람에게 전송되지 않습니다.</div>
- <label>Anthropic API 키</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+ <label>Anthropic API 키</label><input id="apiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
+ <div style="display:flex;gap:6px;margin-top:8px"><button type="button" id="kPaste" style="flex:1">붙여넣기</button><button type="button" id="kShow" style="flex:1">보기</button><button type="button" id="kCopy" style="flex:1">복사</button></div>
  <label>채점 모델</label><select id="apiModel"><option value="claude-sonnet-5-5">Sonnet (권장)</option><option value="claude-haiku-5-5">Haiku (저렴)</option><option value="claude-opus-5-5">Opus (정밀)</option></select>
  <div class="row" style="display:flex;gap:8px;margin-top:16px"><button id="apiTest">연결 시험</button><span class="sp"></span><button id="setClose" class="pri">저장</button></div>
  <div class="err" id="apiMsg" style="color:var(--fg2)"></div>
@@ -654,6 +655,9 @@ function saveName(){const n=($('nm').value||'').trim().slice(0,8);if(!n){toast('
 function leave(silent){teardown();if(isHost())ls.del('G');sess=null;ls.del('sess');G=null;V=null;netMsg='';render();if(!silent)toast('방에서 나왔습니다')}
 function openSettings(){$('apiKey').value=localStorage.getItem('hw-apikey')||'';$('apiModel').value=localStorage.getItem('hw-model')||'claude-sonnet-5-5';$('apiMsg').textContent='';$('dlgSet').showModal()}
 $('setClose').onclick=()=>{const k=$('apiKey').value.trim();if(k)localStorage.setItem('hw-apikey',k);else localStorage.removeItem('hw-apikey');localStorage.setItem('hw-model',$('apiModel').value);$('dlgSet').close();toast('저장했습니다')};
+$('kPaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).trim();if(!t){$('apiMsg').textContent='클립보드가 비어 있습니다';return}$('apiKey').value=t;$('apiMsg').textContent='붙여넣었습니다 · 저장을 누르세요'}catch(e){$('apiKey').focus();$('apiMsg').textContent='자동 붙여넣기가 막혀 있습니다 · 칸을 길게 눌러 붙여넣기 하세요'}};
+$('kShow').onclick=()=>{const i=$('apiKey');const h=i.type==='password';i.type=h?'text':'password';$('kShow').textContent=h?'숨기기':'보기'};
+$('kCopy').onclick=async()=>{const v=$('apiKey').value.trim();if(!v){$('apiMsg').textContent='저장된 키가 없습니다';return}try{await navigator.clipboard.writeText(v);$('apiMsg').textContent='복사했습니다'}catch(e){const i=$('apiKey');i.type='text';i.select();$('apiMsg').textContent='선택해 두었습니다 · 복사하세요'}};
 $('apiTest').onclick=async()=>{const k=$('apiKey').value.trim();if(!k){$('apiMsg').textContent='키를 입력하세요';return}localStorage.setItem('hw-apikey',k);localStorage.setItem('hw-model',$('apiModel').value);$('apiMsg').textContent='시험 중…';
   try{const o=await claude(SYS_SCORE,'정답: 바다\n힌트: 파도');$('apiMsg').textContent='연결 성공 · 바다-파도 유사도 '+o.score+'%'}catch(e){$('apiMsg').textContent='실패: '+e.message}};
 
