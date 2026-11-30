@@ -308,6 +308,7 @@ const SYS_SCORE=`너는 한국어 단어 유사도 게임 '히든 워드'의 채
 - 40.0~69.5: 약한 관련(드물게 사용)
 - 8.0~39.5: 사실상 무관. 예) 바다-사랑 37.5, 무지개-컴퓨터 30.0, 무지개-서울 27.0, 무지개-커피 15.5, 공사-비행기 13.5, 공사-사생활 8.5, 바다-컴퓨터 13.5
 정답이 동음이의어면 힌트와 가장 가깝게 이어지는 뜻을 기준으로 한다.
+다른 단어를 거쳐야만 이어지는 간접 연관은 낮게 준다. 예) 휴가-학교 35.0(방학을 거쳐야 연결), 가구-마당 36.0, 공사-해군 35.0, 공사-파일럿 26.5, 주스-콜레스테롤 16.0. 같은 범주이거나 자주 함께 떠오르는 경우에만 70 이상을 준다.
 힌트가 실제 한국어 단어(명사·고유명사·외래어 포함)가 아니거나 오타·무의미한 글자·여러 단어로 된 구절이면 valid=false.
 설명 없이 JSON 한 줄만 출력: {"valid":true,"score":88.5}`;
 const SYS_AUTO=`너는 한국어 단어 유사도 게임 '히든 워드'의 출제 보조다. 정답 단어와 유사도가 97.0~99.0이 될 핵심 연관 명사 1개를 고른다.
@@ -316,12 +317,12 @@ const SYS_AUTO=`너는 한국어 단어 유사도 게임 '히든 워드'의 출�
 async function claude(system,user){
   const key=localStorage.getItem('hw-apikey');if(!key)throw new Error('nokey');
   const model=localStorage.getItem('hw-model')||'claude-sonnet-5-5';
-  const body={model,max_tokens:120,system,messages:[{role:'user',content:user}],temperature:0};
+  const body={model,max_tokens:400,system,messages:[{role:'user',content:user}],thinking:{type:'between_tools'}};
   const call=b=>fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify(b)});
   let r=await call(body);
-  if(r.status===400){const t=await r.text();if(/temperature/i.test(t)){delete body.temperature;r=await call(body)}else throw new Error('API 400: '+t.slice(0,160))}
+  if(r.status===400){const t=await r.text();if(/thinking/i.test(t)){delete body.thinking;body.max_tokens=1500;r=await call(body)}else throw new Error('API 400: '+t.slice(0,160))}
   if(!r.ok)throw new Error('API '+r.status+': '+(await r.text()).slice(0,160));
-  const j=await r.json();const txt=(j.content||[]).map(c=>c.text||'').join('');
+  const j=await r.json();const txt=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
   const m=txt.match(/\{[\s\S]*?\}/);if(!m)throw new Error('응답 해석 실패');return JSON.parse(m[0]);
 }
 const h32=s=>{let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
