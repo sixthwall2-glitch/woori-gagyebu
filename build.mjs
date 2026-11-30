@@ -8,6 +8,8 @@ cpSync("src/index.html", "www/index.html");
 cpSync("src/kakao.html", "www/kakao.html");
 mkdirSync("www/janggi", { recursive: true });
 cpSync("src/janggi/index.html", "www/janggi/index.html");
+mkdirSync("www/hiddenword", { recursive: true });
+cpSync("src/hiddenword/index.html", "www/hiddenword/index.html");
 cpSync("src/manifest.webmanifest", "www/manifest.webmanifest");
 writeFileSync("www/sw.js", readFileSync("src/sw.js", "utf8").replace("__BUILD__", Date.now().toString(36)));
 cpSync("assets/icons", "www/icons", { recursive: true });
