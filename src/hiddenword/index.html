@@ -188,6 +188,7 @@ dialog label{display:block;margin:12px 0 4px;font-size:13px;color:var(--fg2)}
  <div class="small">유사도 채점은 방장 폰에서 Claude API로 합니다. 키는 이 폰에만 저장되고 다른 사람에게 전송되지 않습니다.</div>
  <label>Anthropic API 키</label><input id="apiKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-...">
  <div style="display:flex;gap:6px;margin-top:8px"><button type="button" id="kPaste" style="flex:1">붙여넣기</button><button type="button" id="kShow" style="flex:1">보기</button><button type="button" id="kCopy" style="flex:1">복사</button></div>
+ <label>유사도 보정</label><select id="apiCurve"><option value="mid">보통 (권장) · 관련어 점수를 올림</option><option value="high">후하게 · 95% 넘기기 쉬움</option><option value="orig">보정 없음 · AI 원점수</option></select>
  <label>채점 모델</label><select id="apiModel"><option value="claude-sonnet-5-5">Sonnet (권장)</option><option value="claude-haiku-5-5">Haiku (저렴)</option><option value="claude-opus-5-5">Opus (정밀)</option></select>
  <div class="row" style="display:flex;gap:8px;margin-top:16px"><button id="apiTest">연결 시험</button><span class="sp"></span><button id="setClose" class="pri">저장</button></div>
  <div class="err" id="apiMsg" style="color:var(--fg2)"></div>
@@ -305,7 +306,7 @@ function send(act){if(isHost())hostAct(me.id,act);else if(gconn)gconn.send(act);
 /* ---------- AI (host only) ---------- */
 const SYS_SCORE=`너는 한국어 단어 유사도 게임 '히든 워드'의 채점기다. 정답 단어(히든 워드)와 힌트 단어 사이의 유사도를 0~100 사이 0.5 단위 숫자로 매긴다.
 유사도는 의미적 거리, 문맥적 공생(함께 쓰이는 정도), 관계적 구조(상하위어·부분과 전체·짝·반의·동음이의어·합성어 연결)를 종합한 값이다.
-점수 분포는 반드시 아래 기준표를 따른다. 대부분의 관련어는 80~94 사이이고, 95 이상은 정답을 거의 특정하는 핵심 연관어에만 준다.
+점수 분포는 반드시 아래 기준표를 따른다. 대부분의 관련어는 80~94 사이이고, 정답을 떠올리게 하는 대표 연관어(대표 특징·구성 요소·대표 장소·대표 행위·가까운 유의어)에는 망설이지 말고 95 이상을 준다. 판단이 애매하면 높은 쪽 점수를 고른다.
 - 95.0~99.5: 핵심 연관어. 예) 바다-파도 98.5, 바다-해수욕장 97.5, 바다-배 97.5, 휴가-방학 97.5, 자리-위치 98.5, 식당-손님 96.5, 식당-맛집 97.5, 무지개-희망 95.5, 무지개-스펙트럼 97.5, 가구-목재 96.5, 공사-건축 98.5, 주스-스무디 97.5
 - 85.0~94.5: 강한 연관. 예) 바다-강 93.5, 바다-하늘 95.5, 바다-여름 92.5, 바다-모래 90.5, 휴가-회사 88.5, 식당-숟가락 88.5, 식당-간판 88.5, 자리-별 91.5(별자리), 공사-공공 91.5(공사=공기업), 가구-배치 93.5
 - 70.0~84.5: 분명한 관련. 예) 휴가-복지 81.5, 주스-토스트 79.0, 주스-리터 85.5, 가구-생활 81.5
@@ -330,7 +331,12 @@ async function claude(system,user){
   const m=txt.match(/\{[\s\S]*?\}/);if(!m)throw new Error('응답 해석 실패');return JSON.parse(m[0]);
 }
 const h32=s=>{let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0};
-async function aiScore(ans,w){
+const CURVES={orig:[[0,0],[100,100]],
+ mid:[[0,0],[35,35],[50,58],[65,76],[75,85],[85,92],[90,95],[95,97.5],[100,99.5]],
+ high:[[0,0],[25,28],[40,58],[55,76],[70,88],[80,93],[86,95.5],[92,97.5],[100,99.5]]};
+function boost(r){const c=CURVES[localStorage.getItem('hw-curve')||'mid']||CURVES.mid;for(let i=1;i<c.length;i++){const[a,fa]=c[i-1],[b,fb]=c[i];if(r<=b){return Math.round((fa+(fb-fa)*(r-a)/(b-a))*2)/2}}return 99.5}
+async function aiScore(ans,w){const r=await aiRaw(ans,w);return r.valid?{valid:true,score:Math.min(99.5,boost(r.score))}:r}
+async function aiRaw(ans,w){
   const cache=ls.get('cache',{});const k=ans+'|'+w;if(cache[k])return cache[k];
   let r;
   if(FAKE){await new Promise(z=>setTimeout(z,300));r=w.endsWith('야')?{valid:true,score:96.5}:w==='없는말'?{valid:false,score:0}:{valid:true,score:10+(h32(k)%170)/2}}
@@ -653,13 +659,13 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target;
 document.addEventListener('input',e=>{if(e.target.id==='memo')ls.set('memo',e.target.value)});
 function saveName(){const n=($('nm').value||'').trim().slice(0,8);if(!n){toast('이름을 입력하세요');$('nm').focus();return false}me.name=n;ls.set('me',me);return true}
 function leave(silent){teardown();if(isHost())ls.del('G');sess=null;ls.del('sess');G=null;V=null;netMsg='';render();if(!silent)toast('방에서 나왔습니다')}
-function openSettings(){$('apiKey').value=localStorage.getItem('hw-apikey')||'';$('apiModel').value=localStorage.getItem('hw-model')||'claude-sonnet-5-5';$('apiMsg').textContent='';$('dlgSet').showModal()}
-$('setClose').onclick=()=>{const k=$('apiKey').value.trim();if(k)localStorage.setItem('hw-apikey',k);else localStorage.removeItem('hw-apikey');localStorage.setItem('hw-model',$('apiModel').value);$('dlgSet').close();toast('저장했습니다')};
+function openSettings(){$('apiKey').value=localStorage.getItem('hw-apikey')||'';$('apiModel').value=localStorage.getItem('hw-model')||'claude-sonnet-5-5';$('apiCurve').value=localStorage.getItem('hw-curve')||'mid';$('apiMsg').textContent='';$('dlgSet').showModal()}
+$('setClose').onclick=()=>{const k=$('apiKey').value.trim();if(k)localStorage.setItem('hw-apikey',k);else localStorage.removeItem('hw-apikey');localStorage.setItem('hw-model',$('apiModel').value);localStorage.setItem('hw-curve',$('apiCurve').value);$('dlgSet').close();toast('저장했습니다')};
 $('kPaste').onclick=async()=>{try{const t=(await navigator.clipboard.readText()).trim();if(!t){$('apiMsg').textContent='클립보드가 비어 있습니다';return}$('apiKey').value=t;$('apiMsg').textContent='붙여넣었습니다 · 저장을 누르세요'}catch(e){$('apiKey').focus();$('apiMsg').textContent='자동 붙여넣기가 막혀 있습니다 · 칸을 길게 눌러 붙여넣기 하세요'}};
 $('kShow').onclick=()=>{const i=$('apiKey');const h=i.type==='password';i.type=h?'text':'password';$('kShow').textContent=h?'숨기기':'보기'};
 $('kCopy').onclick=async()=>{const v=$('apiKey').value.trim();if(!v){$('apiMsg').textContent='저장된 키가 없습니다';return}try{await navigator.clipboard.writeText(v);$('apiMsg').textContent='복사했습니다'}catch(e){const i=$('apiKey');i.type='text';i.select();$('apiMsg').textContent='선택해 두었습니다 · 복사하세요'}};
 $('apiTest').onclick=async()=>{const k=$('apiKey').value.trim();if(!k){$('apiMsg').textContent='키를 입력하세요';return}localStorage.setItem('hw-apikey',k);localStorage.setItem('hw-model',$('apiModel').value);$('apiMsg').textContent='시험 중…';
-  try{const o=await claude(SYS_SCORE,'정답: 바다\n힌트: 파도');$('apiMsg').textContent='연결 성공 · 바다-파도 유사도 '+o.score+'%'}catch(e){$('apiMsg').textContent='실패: '+e.message}};
+  try{localStorage.setItem('hw-curve',$('apiCurve').value);const o=await claude(SYS_SCORE,'정답: 바다\n힌트: 파도');$('apiMsg').textContent='연결 성공 · 바다-파도 유사도 '+boost(+o.score)+'% (원점수 '+o.score+')'}catch(e){$('apiMsg').textContent='실패: '+e.message}};
 
 /* ---------- loop / boot ---------- */
 setInterval(()=>{if(screen==='game'&&V){renderBar()}},250);
